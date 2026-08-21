@@ -145,3 +145,49 @@ def test_continue_on_error_explicit_false():
         {},
     )
     assert step.continue_on_error is False
+
+
+def _foreach_step(foreach_expr, context):
+    context_manager = Mock()
+    context_manager.get_full_context = Mock(return_value=context)
+    return Step(
+        context_manager,
+        "test_step",
+        {"foreach": foreach_expr},
+        StepType.STEP,
+        Mock(),
+        {},
+    )
+
+
+def test_get_foreach_items_single_reference_resolving_to_zero():
+    # a resolved value of 0 is a valid single item to iterate/use, not a
+    # signal to fall back to zip() - previously this crashed with
+    # "TypeError: 'int' object is not iterable"
+    step = _foreach_step(
+        "{{ steps.check-count.results }}", {"steps": {"check-count": {"results": 0}}}
+    )
+    assert step._get_foreach_items() == 0
+
+
+def test_get_foreach_items_single_reference_resolving_to_false():
+    step = _foreach_step(
+        "{{ steps.check.results }}", {"steps": {"check": {"results": False}}}
+    )
+    assert step._get_foreach_items() is False
+
+
+def test_get_foreach_items_single_reference_resolving_to_a_list():
+    items = [1, 2, 3]
+    step = _foreach_step(
+        "{{ steps.query.results }}", {"steps": {"query": {"results": items}}}
+    )
+    assert step._get_foreach_items() == items
+
+
+def test_get_foreach_items_multiple_references_combined_with_and():
+    step = _foreach_step(
+        "{{ steps.a.results }} && {{ steps.b.results }}",
+        {"steps": {"a": {"results": [1, 2]}, "b": {"results": [3, 4]}}},
+    )
+    assert list(step._get_foreach_items()) == [(1, 3), (2, 4)]
