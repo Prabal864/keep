@@ -127,7 +127,12 @@ class Step:
             foreach_items.append(items)
         if not foreach_items:
             return []
-        return len(foreach_items) == 1 and foreach_items[0] or zip(*foreach_items)
+        # NOTE: must branch on len(foreach_items), not on the truthiness of
+        # foreach_items[0] - a resolved value of 0/False/"" is a valid single
+        # item, not a signal to fall through to zip(*foreach_items).
+        if len(foreach_items) == 1:
+            return foreach_items[0]
+        return zip(*foreach_items)
 
     def _run_foreach(self):
         """Evaluate the action for each item, when using the `foreach` attribute (see foreach.md)"""
